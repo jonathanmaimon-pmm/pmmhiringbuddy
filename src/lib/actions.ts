@@ -8,10 +8,15 @@ import {
   matchCandidate,
   parseCandidate,
   parseJob,
+  isClaudeConfigured,
   type CandidateForMatch,
   type JobForMatch,
 } from "@/lib/claude";
-import { Role, MatchStatus } from "@/generated/prisma/client";
+import { fetchGreenhouseBoard, isValidBoardToken } from "@/lib/greenhouse";
+import { Role, MatchStatus, JobSource } from "@/generated/prisma/client";
+
+// How many roles to pull per board sync — keeps a single import bounded.
+const MAX_IMPORT = 25;
 
 type ActionState = { error?: string; ok?: boolean };
 
@@ -249,6 +254,114 @@ export async function updateMatchStatusAction(
 
   await prisma.match.update({ where: { id: matchId }, data: { status } });
   revalidatePath("/candidate");
+}
+
+// ---------------------------------------------------------------------------
+// Greenhouse feed import
+// ---------------------------------------------------------------------------
+
+type ImportState = ActionState & {
+  imported?: number;
+  skipped?: number;
+  parsed?: number;
+};
+
+// Imported feed jobs are owned by a shared system user rather than the person
+// who triggered the sync — they aren't that person's "own roles".
+async function getOrCreateFeedUser() {
+  return prisma.user.upsert({
+    where: { email: "community-feed@pmmhiringbuddy.local" },
+    update: {},
+    create: {
+      email: "community-feed@pmmhiringbuddy.local",
+      name: "Community Feed",
+      role: Role.HIRING,
+    },
+  });
+}
+
+export async function importGreenhouseBoardAction(
+  _prev: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Please sign in first." };
+
+  const boardToken = String(formData.get("boardToken") ?? "")
+    .trim()
+    .replace(/^https?:\/\/(boards\.)?greenhouse\.io\//i, "") // tolerate pasted URLs
+    .replace(/\/.*$/, "");
+
+  if (!boardToken || !isValidBoardToken(boardToken)) {
+    return { error: "Enter a Greenhouse board name, e.g. 'acme'." };
+  }
+
+  let feedJobs;
+  try {
+    feedJobs = await fetchGreenhouseBoard(boardToken);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Import failed." };
+  }
+  if (feedJobs.length === 0) {
+    return { error: `No open roles found on the "${boardToken}" board.` };
+  }
+
+  const feedUser = await getOrCreateFeedUser();
+  const canParse = isClaudeConfigured();
+  const batch = feedJobs.slice(0, MAX_IMPORT);
+
+  let imported = 0;
+  let skipped = 0;
+  let parsed = 0;
+
+  for (const job of batch) {
+    const existing = await prisma.job.findUnique({
+      where: { externalId: job.externalId },
+      select: { id: true },
+    });
+    if (existing) {
+      skipped++;
+      continue;
+    }
+
+    // Structured fields straight from the feed.
+    let enrichment: Awaited<ReturnType<typeof parseJob>> | null = null;
+    if (canParse) {
+      try {
+        enrichment = await parseJob(job.rawText, job.absoluteUrl);
+        parsed++;
+      } catch {
+        // Fall back to structural-only import if parsing a single role fails.
+        enrichment = null;
+      }
+    }
+
+    await prisma.job.create({
+      data: {
+        postedById: feedUser.id,
+        source: JobSource.FEED,
+        sourceUrl: job.absoluteUrl,
+        externalId: job.externalId,
+        boardToken,
+        rawText: job.rawText,
+        title: enrichment?.title ?? job.title,
+        company: enrichment?.company ?? job.company,
+        location: enrichment?.location ?? job.location,
+        remote: enrichment?.remote ?? job.remote,
+        seniority: enrichment?.seniority ?? null,
+        employmentType: enrichment?.employmentType ?? null,
+        industries: enrichment?.industries ?? [],
+        skills: enrichment?.skills ?? [],
+        summary: enrichment?.summary ?? null,
+        parsedAt: enrichment ? new Date() : null,
+      },
+    });
+    imported++;
+  }
+
+  revalidatePath("/hiring");
+  revalidatePath("/candidate");
+  return { ok: true, imported, skipped, parsed };
 }
 
 function clampScore(n: number): number {

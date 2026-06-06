@@ -24,12 +24,20 @@ export default async function HiringDashboard() {
             Post openings and the community&apos;s candidates get matched to them.
           </p>
         </div>
-        <Link
-          href="/hiring/jobs/new"
-          className="rounded-lg bg-accent px-5 py-2.5 font-medium text-white hover:opacity-90"
-        >
-          Post a role
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            href="/hiring/import"
+            className="rounded-lg border border-line bg-card px-5 py-2.5 font-medium hover:bg-background"
+          >
+            Import from a feed
+          </Link>
+          <Link
+            href="/hiring/jobs/new"
+            className="rounded-lg bg-accent px-5 py-2.5 font-medium text-white hover:opacity-90"
+          >
+            Post a role
+          </Link>
+        </div>
       </div>
 
       {jobs.length === 0 ? (

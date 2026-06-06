@@ -85,6 +85,11 @@ model Job {
   sourceUrl String?
   rawText   String    @db.Text
 
+  // For jobs ingested from an external feed (e.g. a Greenhouse board), so we
+  // can de-duplicate on re-sync. Null for manually-posted jobs.
+  externalId String? @unique
+  boardToken String?
+
   // Parsed, structured fields.
   title          String?
   company        String?
