@@ -1,88 +1,62 @@
-# Deploying PMM Hiring Buddy
+# Setup & Deploy
 
-This deploys the app as a real, shareable URL using **Vercel** (host) +
-**Neon** (managed Postgres). Supabase works too — notes inline.
-
-You'll need three things, only some of which require an account:
-
-- A managed Postgres (Neon free tier is plenty to start)
-- A Vercel account (free Hobby tier)
-- An Anthropic API key — https://console.anthropic.com
+Three parts: build the **Form → Sheet** pipeline, **publish the Sheet** as CSV,
+then **deploy** the app. No database to provision.
 
 ---
 
-## 1. Create the database (Neon)
+## 1. Create the Google Form (job intake)
 
-1. Sign up at https://neon.tech and create a project (pick a region close to
-   where you'll host Vercel functions).
-2. From the dashboard, grab **two** connection strings:
-   - **Pooled** connection (host contains `-pooler`) → this is `DATABASE_URL`.
-   - **Direct** connection (no `-pooler`) → this is `DIRECT_DATABASE_URL`.
+1. Create a Google Form for hiring managers / headhunters.
+2. Add questions whose titles match the recognized columns — the important ones:
+   **Title, Company, Location, Remote, Seniority, Employment Type, Industries,
+   Skills, Description, Apply URL.** (Industries/Skills: ask submitters to use
+   commas.)
+3. In the Form, open the **Responses** tab → **Link to Sheets** → create a new
+   spreadsheet. Submissions now flow into that Sheet, with a `Timestamp` column
+   added automatically.
 
-> Supabase: use the **Transaction pooler** URL (port `6543`) for `DATABASE_URL`
-> and the **direct** URL (port `5432`) for `DIRECT_DATABASE_URL`.
+## 2. Add the hand-selection column
 
-The app uses the pooled URL at runtime (serverless-friendly) and the direct URL
-only for running migrations.
+In the linked Sheet, add a column named **Approved**. Set it to `yes` for roles
+you want live. (If you omit this column, every submitted row shows — add it to
+keep curation control.) This is also where you can paste curated or scraped rows.
 
-## 2. Push the repo to GitHub
+## 3. Publish the Sheet as CSV
 
-The code is on the branch `claude/pmm-job-matching-portal-lTpK9`. Either merge it
-to your default branch or point Vercel at that branch directly.
+In the Sheet: **File → Share → Publish to web** → choose the responses sheet/tab
+→ format **Comma-separated values (.csv)** → **Publish**. Copy the URL — this is
+your `JOBS_SHEET_CSV_URL`.
 
-## 3. Import the project into Vercel
+> Only publish a sheet/tab that's safe to be public — published CSV is readable
+> by anyone with the link. Keep any private notes on a separate, unpublished tab.
 
-1. https://vercel.com → **Add New… → Project** → import this GitHub repo.
-2. Framework preset auto-detects **Next.js**. Leave build settings as-is — the
-   repo defines a `vercel-build` script that runs `prisma migrate deploy &&
-   next build`, so the schema is applied automatically on every deploy.
+## 4. Deploy to Vercel
 
-## 4. Set environment variables (Vercel → Settings → Environment Variables)
+1. Push this repo to GitHub (currently on branch
+   `claude/pmm-job-matching-portal-lTpK9`).
+2. https://vercel.com → **Add New… → Project** → import the repo. Next.js is
+   auto-detected; no special build settings.
+3. Add environment variables (Production):
 
-| Name | Value |
-|------|-------|
-| `DATABASE_URL` | Neon **pooled** connection string |
-| `DIRECT_DATABASE_URL` | Neon **direct** connection string |
-| `ANTHROPIC_API_KEY` | your Anthropic key |
+   | Name | Value |
+   |------|-------|
+   | `JOBS_SHEET_CSV_URL` | the published CSV URL from step 3 |
+   | `JOBS_FORM_URL` | your Google Form's public link |
 
-Add them to **Production** (and Preview if you want preview deploys to work).
+4. Deploy. You'll get a live URL.
 
-## 5. Deploy
+The app caches the Sheet for 5 minutes, so newly-approved roles appear within a
+few minutes (no redeploy needed).
 
-Trigger a deploy (push to the branch, or click **Deploy**). The build will:
+---
 
-1. `prisma generate` (via `postinstall`)
-2. `prisma migrate deploy` — applies `prisma/migrations` to your Neon DB
-3. `next build`
-
-When it finishes you'll have a live URL.
-
-## 6. (Optional) Seed demo data
-
-To load the sample candidate + roles into production, run the seed locally
-against your **direct** Neon URL:
+## Local development
 
 ```bash
-DATABASE_URL="<your DIRECT_DATABASE_URL>" npm run db:seed
+npm install
+cp .env.example .env     # leave blank to use bundled sample roles
+npm run dev
 ```
 
-Then sign in as `alex@example.com` (candidate) or `dana@example.com` (hiring).
-
-## 7. Try the full loop
-
-- **Candidate:** sign in → add your CV/LinkedIn text → **Find my matches**.
-- **Hiring:** sign in → **Post a role**, or **Import from a feed** with a real
-  Greenhouse board slug (now that the host has outbound network, this works
-  live).
-
----
-
-## Before a real public launch
-
-- **Replace the auth.** The current session is an unauthenticated email cookie —
-  fine for a private preview, not for the public. Swap in magic links or OAuth
-  (`src/lib/auth.ts` is the single integration point).
-- **Move migrations out of the build** if you prefer controlled releases: drop
-  the `vercel-build` script and run `npm run db:deploy` as a separate step.
-- **Add rate limiting / cost controls** around the Claude calls in
-  `src/lib/claude.ts` before opening matching to many users.
+Set the two vars in `.env` to test against your real Sheet locally.

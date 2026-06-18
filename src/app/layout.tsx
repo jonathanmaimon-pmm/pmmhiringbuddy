@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
-import { getCurrentUser } from "@/lib/auth";
-import { signOutAction } from "@/lib/actions";
-import { Role } from "@/generated/prisma/client";
 
 export const metadata: Metadata = {
-  title: "PMM Hiring Buddy",
+  title: "PMM Jobs — the community board",
   description:
-    "A job-matching space for the product marketing community — parse your profile, post roles, get matched.",
+    "A hand-curated board of product marketing roles for the community. Browse open jobs and apply directly.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const user = await getCurrentUser();
+  const formUrl = process.env.JOBS_FORM_URL;
 
   return (
     <html lang="en" className="h-full antialiased">
@@ -25,43 +22,19 @@ export default async function RootLayout({
               <span className="grid h-7 w-7 place-items-center rounded-md bg-accent text-sm font-bold text-white">
                 P
               </span>
-              <span className="font-serif text-lg font-semibold">
-                PMM Hiring Buddy
-              </span>
+              <span className="font-serif text-lg font-semibold">PMM Jobs</span>
             </Link>
 
-            <nav className="flex items-center gap-4 text-sm">
-              {user ? (
-                <>
-                  {user.role === Role.CANDIDATE ? (
-                    <Link href="/candidate" className="text-muted hover:text-foreground">
-                      My matches
-                    </Link>
-                  ) : (
-                    <Link href="/hiring" className="text-muted hover:text-foreground">
-                      My roles
-                    </Link>
-                  )}
-                  <span className="hidden text-muted sm:inline">·</span>
-                  <span className="hidden text-muted sm:inline">{user.name}</span>
-                  <form action={signOutAction}>
-                    <button
-                      type="submit"
-                      className="rounded-md border border-line px-3 py-1.5 text-foreground hover:bg-background"
-                    >
-                      Sign out
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <Link
-                  href="/login"
-                  className="rounded-md bg-accent px-3 py-1.5 font-medium text-white hover:opacity-90"
-                >
-                  Sign in
-                </Link>
-              )}
-            </nav>
+            {formUrl && (
+              <a
+                href={formUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+              >
+                Hiring? Post a role
+              </a>
+            )}
           </div>
         </header>
 
@@ -71,8 +44,8 @@ export default async function RootLayout({
 
         <footer className="border-t border-line">
           <div className="mx-auto max-w-5xl px-5 py-5 text-xs text-muted">
-            Built with the community, for the community. Matching is
-            AI-assisted — always use your own judgement.
+            A community job board. Roles are hand-selected — always do your own
+            due diligence before applying.
           </div>
         </footer>
       </body>
