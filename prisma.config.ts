@@ -9,6 +9,9 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Migrations use a direct (non-pooled) connection when provided, falling
+    // back to DATABASE_URL. On serverless hosts, point DIRECT_DATABASE_URL at
+    // the unpooled connection string and DATABASE_URL at the pooled one.
+    url: process.env["DIRECT_DATABASE_URL"] ?? process.env["DATABASE_URL"],
   },
 });

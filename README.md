@@ -35,6 +35,15 @@ npm run db:seed        # optional: demo users + roles
 npm run dev            # http://localhost:3000
 ```
 
+> Locally, `DIRECT_DATABASE_URL` can be omitted (it falls back to
+> `DATABASE_URL`). It matters only for serverless deploys with a pooled URL.
+
+## Deploying
+
+See **[DEPLOY.md](./DEPLOY.md)** for a step-by-step Vercel + Neon (managed
+Postgres) deploy — migrations run automatically on each deploy via the
+`vercel-build` script.
+
 ### Demo accounts (after seeding)
 
 Sign in with either email (no password in this preview):
